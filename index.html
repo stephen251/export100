@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Scotsman Insider Export 100 Growth Ranking</title>
+  <meta name="description" content="Searchable table of Scotland's top 100 exporters by latest year's export sales growth." />
+  <style>
+    :root { --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --bg:#f8fafc; --card:#ffffff; --accent:#1d4ed8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: var(--bg); color: var(--ink); }
+    header { background: #0f172a; color: white; padding: 36px 20px; }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    h1 { margin: 0 0 10px; font-size: clamp(28px, 4vw, 46px); line-height: 1.05; letter-spacing: -0.03em; }
+    .intro { max-width: 760px; margin: 0; color: #cbd5e1; font-size: 17px; line-height: 1.5; }
+    main { padding: 24px 20px 48px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(15,23,42,.06); overflow: hidden; }
+    .controls { display: grid; gap: 12px; grid-template-columns: 1fr auto; align-items: center; padding: 16px; border-bottom: 1px solid var(--line); }
+    .search { width: 100%; padding: 13px 14px; border: 1px solid #cbd5e1; border-radius: 12px; font-size: 16px; }
+    .button { display: inline-block; white-space: nowrap; text-decoration: none; background: var(--accent); color: white; padding: 13px 16px; border-radius: 12px; font-weight: 700; }
+    .meta { padding: 0 16px 14px; color: var(--muted); font-size: 14px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 980px; }
+    th, td { padding: 12px 14px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 14px; }
+    th { position: sticky; top: 0; background: #f1f5f9; z-index: 1; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; user-select: none; }
+    th:hover { background: #e2e8f0; }
+    td:first-child, th:first-child { text-align: right; width: 70px; }
+    tbody tr:hover { background: #f8fafc; }
+    .empty { padding: 36px 16px; color: var(--muted); text-align: center; }
+    .note { margin-top: 14px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+    @media (max-width: 700px) { .controls { grid-template-columns: 1fr; } .button { text-align:center; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Export 100: growth ranking</h1>
+      <p class="intro">Search Scotland’s top 100 exporters by latest year’s export sales growth. The full CSV is displayed below and can be filtered by company, location, sales, turnover, employees or year end.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <section class="panel" aria-label="Searchable Export 100 table">
+        <div class="controls">
+          <input id="search" class="search" type="search" placeholder="Search the table…" aria-label="Search the Export 100 table" autofocus />
+          <a class="button" href="export-100.csv" download>Download CSV</a>
+        </div>
+        <div class="meta"><span id="count">Loading…</span></div>
+        <div class="table-wrap" id="tableWrap"></div>
+      </section>
+      <p class="note">Tip: click any column heading to sort. Search matches across every displayed column.</p>
+    </div>
+  </main>
+
+  <script>
+    let originalRows = [];
+    let columns = [];
+    let sortState = { column: null, direction: 1 };
+
+    const tableWrap = document.getElementById('tableWrap');
+    const searchInput = document.getElementById('search');
+    const countEl = document.getElementById('count');
+
+    function normalise(value) { return String(value ?? '').toLowerCase(); }
+
+    function parseNumber(value) {
+      const cleaned = String(value ?? '').replace(/[£,% ,]/g, '');
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : null;
+    }
+
+    function compareValues(a, b, column) {
+      const na = parseNumber(a[column]);
+      const nb = parseNumber(b[column]);
+      if (na !== null && nb !== null) return na - nb;
+      return String(a[column] ?? '').localeCompare(String(b[column] ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+    }
+
+    function getFilteredRows() {
+      const q = normalise(searchInput.value).trim();
+      let rows = originalRows.filter(row => !q || columns.some(col => normalise(row[col]).includes(q)));
+      if (sortState.column) {
+        rows = rows.slice().sort((a, b) => compareValues(a, b, sortState.column) * sortState.direction);
+      }
+      return rows;
+    }
+
+    function render() {
+      const rows = getFilteredRows();
+      countEl.textContent = `${rows.length} of ${originalRows.length} companies shown`;
+
+      if (!rows.length) {
+        tableWrap.innerHTML = '<div class="empty">No matching companies found.</div>';
+        return;
+      }
+
+      const thead = `<thead><tr>${columns.map(col => {
+        const arrow = sortState.column === col ? (sortState.direction === 1 ? ' ▲' : ' ▼') : '';
+        return `<th scope="col" data-col="${escapeHtml(col)}">${escapeHtml(col)}${arrow}</th>`;
+      }).join('')}</tr></thead>`;
+
+      const tbody = `<tbody>${rows.map(row => `<tr>${columns.map(col => `<td>${escapeHtml(row[col])}</td>`).join('')}</tr>`).join('')}</tbody>`;
+      tableWrap.innerHTML = `<table>${thead}${tbody}</table>`;
+
+      tableWrap.querySelectorAll('th').forEach(th => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.col;
+          if (sortState.column === col) sortState.direction *= -1;
+          else sortState = { column: col, direction: 1 };
+          render();
+        });
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    fetch('data.json')
+      .then(response => response.json())
+      .then(data => {
+        columns = data.columns;
+        originalRows = data.rows;
+        render();
+      })
+      .catch(() => {
+        tableWrap.innerHTML = '<div class="empty">Could not load the data file. Make sure data.json is in the same folder as index.html.</div>';
+        countEl.textContent = 'Data not loaded';
+      });
+
+    searchInput.addEventListener('input', render);
+  </script>
+</body>
+</html>
